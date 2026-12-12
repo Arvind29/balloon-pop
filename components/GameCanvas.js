@@ -10,8 +10,9 @@ const LEVELS = {
 
 export default function GameCanvas({ level, paused, onTick, onFinish, soundOn }) {
   const canvasRef = useRef(null);
-  const gameRef = useRef(null);
+  const pausedRef = useRef(paused);
   const callbacks = useRef({ onTick, onFinish, soundOn });
+  pausedRef.current = paused;
   callbacks.current = { onTick, onFinish, soundOn };
 
   useEffect(() => {
@@ -21,9 +22,8 @@ export default function GameCanvas({ level, paused, onTick, onFinish, soundOn })
     const state = {
       balloons: [], particles: [], score: 0, popped: 0, bonus: 0, combo: 0,
       bestCombo: 0, lives: cfg.lives, time: 60, lastSpawn: 0, lastFrame: 0,
-      running: true, raf: 0, width: 0, height: 0
+      lastReportedSecond: 60, running: true, raf: 0, width: 0, height: 0
     };
-    gameRef.current = state;
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
@@ -35,6 +35,11 @@ export default function GameCanvas({ level, paused, onTick, onFinish, soundOn })
     };
     resize();
     window.addEventListener("resize", resize);
+
+    const publish = () => callbacks.current.onTick({
+      score: state.score, lives: state.lives, time: Math.ceil(state.time),
+      combo: state.combo, popped: state.popped, bonus: state.bonus, bestCombo: state.bestCombo
+    });
 
     const sound = (frequency = 620, duration = .07, type = "sine") => {
       if (!callbacks.current.soundOn) return;
@@ -94,8 +99,17 @@ export default function GameCanvas({ level, paused, onTick, onFinish, soundOn })
       ctx.restore();
     };
 
+    const finish = () => {
+      if (!state.running) return;
+      state.running=false;
+      callbacks.current.onFinish({
+        score:state.score,lives:state.lives,popped:state.popped,
+        bonus:state.bonus,bestCombo:state.bestCombo
+      });
+    };
+
     const pointer = (event) => {
-      if (!state.running || paused) return;
+      if (!state.running || pausedRef.current) return;
       const rect=canvas.getBoundingClientRect();
       const x=event.clientX-rect.left, y=event.clientY-rect.top;
       for (let i=state.balloons.length-1;i>=0;i--) {
@@ -108,10 +122,10 @@ export default function GameCanvas({ level, paused, onTick, onFinish, soundOn })
             state.popped++; state.combo++; state.bestCombo=Math.max(state.bestCombo,state.combo);
             const points=(b.type==="gold"?30:10)+Math.min(20,(state.combo-1)*2);
             state.score+=points; if(b.type==="gold") state.bonus+=30;
-            burst(b.x,b.y,b.type==="gold"?"#ffd35c":b.color, b.type==="gold"?24:15);
+            burst(b.x,b.y,b.type==="gold"?"#ffd35c":b.color,b.type==="gold"?24:15);
             sound(b.type==="gold"?920:580,.06);
           }
-          callbacks.current.onTick({score:state.score,lives:state.lives,time:Math.ceil(state.time),combo:state.combo,popped:state.popped,bonus:state.bonus,bestCombo:state.bestCombo});
+          publish();
           if(state.lives<=0) finish();
           return;
         }
@@ -119,24 +133,20 @@ export default function GameCanvas({ level, paused, onTick, onFinish, soundOn })
     };
     canvas.addEventListener("pointerdown",pointer);
 
-    const finish = () => {
-      if (!state.running) return;
-      state.running=false;
-      callbacks.current.onFinish({score:state.score,lives:state.lives,popped:state.popped,bonus:state.bonus,bestCombo:state.bestCombo});
-    };
-
     const frame = (now) => {
       if (!state.running) return;
-      const dt=Math.min((now-state.lastFrame)/1000||0,.04); state.lastFrame=now;
-      if (!paused) {
+      const dt=Math.min((now-state.lastFrame)/1000||0,.04);
+      state.lastFrame=now;
+      if (!pausedRef.current) {
         state.time-=dt;
         if(now-state.lastSpawn>cfg.spawn){spawn();state.lastSpawn=now;}
         state.balloons.forEach(b=>{b.x+=b.vx*dt+Math.sin(now/500+b.phase)*.25;b.y+=b.vy*dt;b.phase+=dt*2;});
         state.balloons=state.balloons.filter(b=>b.y>-b.r*2);
         state.particles.forEach(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=150*dt;p.life-=dt;});
         state.particles=state.particles.filter(p=>p.life>0);
-        if(state.time<=0){state.time=0;finish();}
-        callbacks.current.onTick({score:state.score,lives:state.lives,time:Math.ceil(state.time),combo:state.combo,popped:state.popped,bonus:state.bonus,bestCombo:state.bestCombo});
+        if(state.time<=0){state.time=0;publish();finish();}
+        const second=Math.ceil(state.time);
+        if(second!==state.lastReportedSecond){state.lastReportedSecond=second;publish();}
       }
       ctx.clearRect(0,0,state.width,state.height);
       state.balloons.forEach(drawBalloon);
@@ -147,7 +157,7 @@ export default function GameCanvas({ level, paused, onTick, onFinish, soundOn })
     state.raf=requestAnimationFrame(frame);
 
     return ()=>{state.running=false;cancelAnimationFrame(state.raf);window.removeEventListener("resize",resize);canvas.removeEventListener("pointerdown",pointer);};
-  }, [level, paused]);
+  }, [level]);
 
   return <canvas ref={canvasRef} className="game-canvas" aria-label="Balloon popping play area" />;
 }
