@@ -115,7 +115,8 @@ export default function GameCanvas({ level, paused, onTick, onFinish, soundOn })
     const pointer = (event) => {
       if (!state.running || pausedRef.current) return;
       const rect=canvas.getBoundingClientRect();
-      const x=event.clientX-rect.left, y=event.clientY-rect.top;\n      const hitScale = window.matchMedia("(pointer: coarse)").matches ? 1.65 : 1.15;
+      const x=event.clientX-rect.left, y=event.clientY-rect.top;
+      const hitScale = window.matchMedia("(pointer: coarse)").matches ? 1.65 : 1.15;
       for (let i=state.balloons.length-1;i>=0;i--) {
         const b=state.balloons[i], dx=x-b.x, dy=y-b.y;
         if (dx*dx+dy*dy < b.r*b.r*hitScale) {
