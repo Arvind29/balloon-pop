@@ -2,11 +2,15 @@
 
 import { useEffect, useRef } from "react";
 
-const LEVELS = {
-  1: { speed: 1, spawn: 850, lives: 5, gold: false, bombs: false },
-  2: { speed: 1.35, spawn: 650, lives: 4, gold: true, bombs: true },
-  3: { speed: 1.8, spawn: 480, lives: 3, gold: true, bombs: true }
-};
+const LEVELS = Array.from({length:10},(_,i)=>({
+  speed: 1 + i*0.19,
+  spawn: Math.max(260, 900 - i*68),
+  lives: Math.max(2, 5 - Math.floor(i/2)),
+  gold: i >= 1,
+  bombs: i >= 2,
+  bombChance: i < 2 ? 0 : Math.min(0.31, 0.08 + i*0.026),
+  bonusChance: i >= 4 ? 0.17 : 0.12
+}));
 
 export default function GameCanvas({ level, paused, onTick, onFinish, soundOn }) {
   const canvasRef = useRef(null);
@@ -18,7 +22,7 @@ export default function GameCanvas({ level, paused, onTick, onFinish, soundOn })
   useEffect(() => {
     const canvas = canvasRef.current;
     const ctx = canvas.getContext("2d");
-    const cfg = LEVELS[level];
+    const cfg = LEVELS[level - 1];
     const state = {
       balloons: [], particles: [], score: 0, popped: 0, bonus: 0, combo: 0,
       bestCombo: 0, lives: cfg.lives, time: 60, lastSpawn: 0, lastFrame: 0,
@@ -58,8 +62,8 @@ export default function GameCanvas({ level, paused, onTick, onFinish, soundOn })
     };
 
     const spawn = () => {
-      const bomb = cfg.bombs && Math.random() < (level === 3 ? .19 : .12);
-      const gold = !bomb && cfg.gold && Math.random() < .13;
+      const bomb = cfg.bombs && Math.random() < cfg.bombChance;
+      const gold = !bomb && cfg.gold && Math.random() < cfg.bonusChance;
       const radius = 23 + Math.random() * 13;
       state.balloons.push({
         x: radius + Math.random() * Math.max(1, state.width - radius * 2),
@@ -111,10 +115,10 @@ export default function GameCanvas({ level, paused, onTick, onFinish, soundOn })
     const pointer = (event) => {
       if (!state.running || pausedRef.current) return;
       const rect=canvas.getBoundingClientRect();
-      const x=event.clientX-rect.left, y=event.clientY-rect.top;
+      const x=event.clientX-rect.left, y=event.clientY-rect.top;\n      const hitScale = window.matchMedia("(pointer: coarse)").matches ? 1.65 : 1.15;
       for (let i=state.balloons.length-1;i>=0;i--) {
         const b=state.balloons[i], dx=x-b.x, dy=y-b.y;
-        if (dx*dx+dy*dy < b.r*b.r*1.15) {
+        if (dx*dx+dy*dy < b.r*b.r*hitScale) {
           state.balloons.splice(i,1);
           if (b.type==="bomb") {
             state.lives--; state.combo=0; burst(b.x,b.y,"#ff765e",22); sound(130,.18,"sawtooth");
